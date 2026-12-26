@@ -7,4 +7,4 @@ added here.
 
 ## Status
 
-Not ready for use yet.
+Not ready for general use yet.
