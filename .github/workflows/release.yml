@@ -1,0 +1,81 @@
+name: Release
+
+# Releases the version in package.json if it has no release yet. The command
+# line tool is always attached: the release stays a draft until it is.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.repository == 'mcptower/claude-desktop-wrapper' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check whether this version is released
+        id: version
+        run: |
+          tag="v$(jq -r .version package.json)"
+          # Listed, not viewed, so that an API error is not taken for "no release".
+          state=$(gh release list --limit 1000 --json tagName,isDraft \
+            --jq ".[] | select(.tagName == \"$tag\") | if .isDraft then \"draft\" else \"released\" end")
+          echo "$tag: ${state:-new}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "state=${state:-new}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v7
+        if: steps.version.outputs.state != 'released'
+        with:
+          node-version: 24
+
+      - name: Test and build
+        if: steps.version.outputs.state != 'released'
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          node scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md"
+          cd dist
+          test "v$(node claude-desktop-wrapper.mjs --cli-version)" = "$TAG"
+          sha256sum claude-desktop-wrapper.mjs > claude-desktop-wrapper.mjs.sha256
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+
+      - name: Remove the draft of a failed run
+        if: steps.version.outputs.state == 'draft'
+        run: gh release delete "$TAG" --yes
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+
+      - name: Release
+        if: steps.version.outputs.state != 'released'
+        run: |
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            dist/claude-desktop-wrapper.mjs dist/claude-desktop-wrapper.mjs.sha256
+          assets=$(gh release view "$TAG" --json assets --jq '[.assets[].name] | sort | join(" ")')
+          if [ "$assets" != "claude-desktop-wrapper.mjs claude-desktop-wrapper.mjs.sha256" ]; then
+            echo "::error::The command line tool is not attached, found: $assets"
+            exit 1
+          fi
+          gh release edit "$TAG" --draft=false --latest
+        env:
+          TAG: ${{ steps.version.outputs.tag }}

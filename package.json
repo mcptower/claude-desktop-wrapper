@@ -1,0 +1,32 @@
+{
+  "name": "claude-desktop-wrapper",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Compile a private remote MCP server into a Claude Desktop extension",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mcptower/claude-desktop-wrapper.git"
+  },
+  "engines": {
+    "node": ">=20.18.1"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc",
+    "test": "node build.mjs && node --test --test-timeout=60000 test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "fflate": "0.8.4",
+    "undici": "7.30.5"
+  },
+  "devDependencies": {
+    "@anthropic-ai/mcpb": "2.1.2",
+    "@types/node": "20.19.43",
+    "esbuild": "0.28.2",
+    "node-forge": "1.5.0",
+    "typescript": "7.1.2"
+  },
+  "license": "MIT"
+}
